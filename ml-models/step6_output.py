@@ -67,8 +67,6 @@ def generate_output_json(
     solutions: List[Dict],
     metrics: Dict,
 ) -> str:
-    log.info("STEP 6: OUTPUT")
-
     output = {
         "metadata": {
             "generated_at": pd.Timestamp.now().isoformat(),
@@ -151,7 +149,7 @@ def generate_output_json(
     with open(CFG.OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(output, f, ensure_ascii=False, indent=2, cls=NumpyEncoder)
 
-    log.info(f"JSON written to {CFG.OUTPUT_JSON} ({len(output['routes'])} routes)")
+    log.info(f"[+] JSON written to {CFG.OUTPUT_JSON} ({len(output['routes'])} routes)")
     
     return CFG.OUTPUT_JSON
 
@@ -159,12 +157,12 @@ def generate_map(
     df: pd.DataFrame,
     solutions: List[Dict],
 ) -> str:
-    log.info("Generating interactive map...")
+    log.info("[+] Generating interactive map...")
 
     all_lats = []
     all_lngs = []
 
-    print(f"\n+ Depot: ({CFG.DEPOT_LAT}, {CFG.DEPOT_LNG})")
+    print(f"\n  - Depot: ({CFG.DEPOT_LAT}, {CFG.DEPOT_LNG})")
 
     # Collect all customer coordinates for map centering
     for sol in solutions:
@@ -184,10 +182,10 @@ def generate_map(
         avg_lat = sum(all_lats) / len(all_lats)
         avg_lng = sum(all_lngs) / len(all_lngs)
         
-        print(f"\n+ Average lat: {avg_lat}, Average lng: {avg_lng}")
+        print(f"\n[-] Average lat: {avg_lat}, Average lng: {avg_lng}")
         
         if abs(avg_lat) > 90:
-            print("X - WARNING: lat/lng might be SWAPPED!")
+            print("[!] WARNING: lat/lng might be SWAPPED!")
 
     # Center map on average coordinates or fall back to depot
     if all_lats and all_lngs:
@@ -241,13 +239,14 @@ def generate_map(
             waypoints = []
             customer_stop_num = 0
 
-            print(f"\n+ Route {route_id}:")
+            print(f"\n[+] Route {route_id}:")
 
             for node, arr, svc in zip(route_nodes, arrival_times, svc_times):
                 if node == 0:
                     # Add depot as waypoint without a marker
                     waypoints.append([float(CFG.DEPOT_LAT), float(CFG.DEPOT_LNG)])
-                    print(f"   - DEPOT")
+                    print(f"    #0 DEPOT")
+
                     continue
 
                 customer_stop_num += 1
@@ -260,10 +259,11 @@ def generate_map(
                 # Skip stops with missing coordinates
                 if lat is None or lng is None:
                     log.warning(
-                        f"Skipping stop with no coords: "
+                        f"[!] Skipping stop with no coords: "
                         f"{cust.get('customer_cleaned')}"
                     )
                     customer_stop_num -= 1
+
                     continue
 
                 lat = float(lat)
@@ -276,7 +276,7 @@ def generate_map(
 
                 # Print stop timeline to console
                 print(
-                    f"   #{customer_stop_num} {cust.get('customer_cleaned', '?')[:35]}"
+                    f"    #{customer_stop_num} {cust.get('customer_cleaned', '?')[:35]}"
                     f"  | Arrive: {arrival_str}"
                     f"  | Service: {int(svc)} min"
                     f"  | Depart: {departure_str}"
@@ -341,7 +341,7 @@ def generate_map(
                     ),
                 ).add_to(fg)
 
-            print(f"   + Total: {customer_stop_num} stops")
+            print(f"[+] Total: {customer_stop_num} stops")
 
             # Draw route polyline if there are at least 2 waypoints
             if len(waypoints) > 1:
@@ -367,6 +367,6 @@ def generate_map(
     os.makedirs(os.path.dirname(CFG.OUTPUT_MAP_HTML) or ".", exist_ok=True)
     m.save(CFG.OUTPUT_MAP_HTML)
 
-    log.info(f"V - Map saved to {CFG.OUTPUT_MAP_HTML}")
+    log.info(f"[V] Map saved to {CFG.OUTPUT_MAP_HTML}")
 
     return CFG.OUTPUT_MAP_HTML

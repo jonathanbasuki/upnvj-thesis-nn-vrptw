@@ -19,16 +19,16 @@ try:
     _loaded = load_dotenv(_env_path)
 
     if _loaded:
-        print(f"V - .env loaded from: {_env_path}")
+        print(f"[V] .env loaded from: {_env_path}")
     else:
         _loaded = load_dotenv()
 
         if _loaded:
-            print("V - .env loaded from current directory!")
+            print("[V] .env loaded from current directory!")
         else:
-            print("X - .env file not found!")
+            print("[X] .env file not found!")
 except ImportError:
-    print("X - python-dotenv not installed. Run: pip install python-dotenv")
+    print("[X] python-dotenv not installed. Run: pip install python-dotenv")
 
 #  Helper functions: safe type conversion from env strings
 def _env(key: str, default: str = "") -> str:
@@ -44,7 +44,7 @@ def _env_float(key: str, default: float = 0.0) -> float:
     try:
         return float(val)
     except ValueError:
-        print(f"X - Invalid float for {key}={val}, using default={default}")
+        print(f"[X] Invalid float for {key}={val}, using default={default}")
         return default
 
 def _env_int(key: str, default: int = 0) -> int:
@@ -56,7 +56,7 @@ def _env_int(key: str, default: int = 0) -> int:
     try:
         return int(val)
     except ValueError:
-        print(f"X - Invalid int for {key}={val}, using default={default}")
+        print(f"[X] Invalid int for {key}={val}, using default={default}")
         return default
 
 def _env_bool(key: str, default: bool = False) -> bool:
@@ -243,7 +243,7 @@ class Config:
                 errors.append(f"{field_name}='{val}' — invalid format, expected HH:MM")
 
         if errors:
-            print("X - CONFIG VALIDATION ERRORS:")
+            print("[X] CONFIG VALIDATION ERRORS:")
 
             for e in errors:
                 print(f"   • {e}")

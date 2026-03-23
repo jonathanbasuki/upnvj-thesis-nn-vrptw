@@ -19,8 +19,6 @@ def evaluate_routes(
     """
     Compute and log comprehensive route metrics.
     """
-    log.info("STEP 5: EVALUATION")
-
     total_distance = 0.0
     total_time = 0.0
     total_stops = 0
@@ -52,7 +50,9 @@ def evaluate_routes(
             for node, arr in zip(route, times):
                 if node == 0:
                     continue
+
                 cust_idx = node - 1
+
                 if cust_idx < len(cust_data):
                     from step4_vrp_solver import parse_time_window
                     
@@ -114,7 +114,7 @@ def evaluate_routes(
     # Log per-route breakdown at debug level
     for rd in route_details:
         log.debug(
-            f"  Route {rd['cluster']}-{rd['route']}: "
+            f"[-] Route {rd['cluster']}-{rd['route']}: "
             f"{rd['stops']} stops, {rd['distance_km']} km, "
             f"{rd['time_min']} min, OT={rd['on_time']}, Late={rd['late']}, "
             f"Eff={rd['efficiency_stops_per_km']} stops/km"

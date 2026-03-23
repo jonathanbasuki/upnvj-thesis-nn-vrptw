@@ -140,9 +140,9 @@ def parse_customer_name(row: pd.Series) -> pd.Series:
             new_row["customer_search_names"] = [normalised]
 
         if CFG.DEBUG:
-            log.debug(f"  ALT NAMES: \"{raw}\"")
-            log.debug(f"    Primary:     \"{new_row['customer_cleaned']}\"")
-            log.debug(f"    Alternative: \"{new_row['customer_alt_name']}\"")
+            log.debug(f"    [+] ALT NAMES: \"{raw}\"")
+            log.debug(f"        Primary:     \"{new_row['customer_cleaned']}\"")
+            log.debug(f"        Alternative: \"{new_row['customer_alt_name']}\"")
 
     return new_row
 
@@ -190,7 +190,7 @@ def deduplicate(df: pd.DataFrame) -> pd.DataFrame:
     for a, b, score in dups:
         if CFG.DEBUG:
             log.debug(
-                f"  DUP ({score:.0f}%): "
+                f"[!] DUPLICATE ({score:.0f}%): "
                 f"\"{records[a].get('customer_cleaned', '')}\" "
                 f"↔ \"{records[b].get('customer_cleaned', '')}\""
             )
@@ -202,7 +202,7 @@ def deduplicate(df: pd.DataFrame) -> pd.DataFrame:
     df_clean = df.drop(index=list(drop_indices)).reset_index(drop=True)
     after = len(df_clean)
 
-    log.info(f"Deduplication: {before} → {after} (removed {before - after})")
+    log.info(f"[!] Deduplication: {before} → {after} (removed {before - after})")
 
     return df_clean
 
@@ -212,8 +212,6 @@ def clean_pipeline(df: pd.DataFrame) -> pd.DataFrame:
     Full cleaning pipeline:
       normalise → expand → parse names → address clean → dedup
     """
-    log.info(f"STEP 1: DATA CLEANING  ({len(df)} rows)")
-
     # 6a. Parse customer names — "/" treated as alternative, no row splitting
     processed_rows = []
     alt_name_count = 0
@@ -228,7 +226,7 @@ def clean_pipeline(df: pd.DataFrame) -> pd.DataFrame:
 
     df_processed = pd.DataFrame(processed_rows).reset_index(drop=True)
     log.info(
-        f"Name parsing: {len(df)} rows "
+        f"    [-] Name parsing: {len(df)} rows "
         f"({alt_name_count} with alternative names, NO split)"
     )
 
@@ -238,14 +236,14 @@ def clean_pipeline(df: pd.DataFrame) -> pd.DataFrame:
     if CFG.DEBUG:
         for _, r in df_processed.iterrows():
             alt = r.get("customer_alt_name", "")
-            alt_str = f"  (alt: {alt})" if alt else ""
-            log.debug(f"  BEFORE: {r.get('customer', '')[:60]}")
-            log.debug(f"  AFTER : {r.get('customer_cleaned', '')[:40]}{alt_str}")
-            log.debug(f"  ADDR  : {r.get('address_cleaned', '')[:60]}")
+            alt_str = f"(alt: {alt})" if alt else ""
+            log.debug(f"        BEFORE: {r.get('customer', '')[:60]}")
+            log.debug(f"        AFTER : {r.get('customer_cleaned', '')[:40]}{alt_str}")
+            log.debug(f"        ADDR  : {r.get('address_cleaned', '')[:60]}")
 
     # 6c. Remove duplicates
     df_final = deduplicate(df_processed)
 
-    log.info(f"Cleaning complete: {len(df_final)} rows ready for geocoding.")
+    log.info(f"[V] Cleaning complete: {len(df_final)} rows ready for geocoding.")
 
     return df_final

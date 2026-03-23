@@ -40,6 +40,7 @@ def parse_time_window(
         for entry in opening_hours:
             try:
                 _, times = entry.split(":", 1)
+
                 if "–" in times or "-" in times:
                     sep = "–" if "–" in times else "-"
                     open_s, close_s = times.split(sep)
@@ -117,7 +118,7 @@ def build_time_matrix_api(
                                 (d / CFG.SPEED_KMH_FALLBACK) * 60
             except Exception as e:
                 # Fallback to haversine for entire chunk on API error
-                log.warning(f"Distance Matrix API error: {e}")
+                log.warning(f"[!] Distance Matrix API error: {e}")
 
                 from step3_clustering import haversine
 
@@ -302,7 +303,7 @@ class VRPSolver:
         solution = routing.SolveWithParameters(search_params)
 
         if not solution:
-            log.warning("VRP solver found no solution for this cluster")
+            log.warning("[X]VRP solver found no solution for this cluster")
 
             return None
 
@@ -385,15 +386,13 @@ def solve_all_routes(
       3. Solve VRPTW
       4. Collect results with service times
     """
-    log.info("STEP 4: VRP SOLVER")
-
     all_solutions = []
     route_assignments = {}
 
     clusters = sorted(df["route_cluster"].unique())
 
     for cluster_id in clusters:
-        log.info(f"Solving cluster {cluster_id}")
+        log.info(f"[+] Solving cluster {cluster_id}")
         cluster_df = df[df["route_cluster"] == cluster_id].reset_index(drop=True)
 
         # Prepend depot as node index 0
@@ -407,7 +406,9 @@ def solve_all_routes(
             dist_mat = build_distance_matrix_api(locations, gmaps_client)
         else:
             time_mat = build_time_matrix_fallback(locations)
+            
             from step3_clustering import build_distance_matrix_haversine
+            
             dist_mat = build_distance_matrix_haversine(locations)
 
         # Build time windows: depot first, then each customer
@@ -430,9 +431,10 @@ def solve_all_routes(
                 st = int(row["service_time"])
             else:
                 st = (CFG.SERVICE_TIME_MIN + CFG.SERVICE_TIME_MAX) // 2
+            
             service_times.append(st)
 
-        log.debug(f"  Service times: depot=0, customers={service_times[1:]}")
+        log.debug(f"    [-] Service times: depot=0, customers={service_times[1:]}")
 
         # Run solver for this cluster
         solver = VRPSolver(
@@ -483,7 +485,7 @@ def solve_all_routes(
 
             # Log route timeline summary
             log.info(
-                f"  V - Cluster {cluster_id}: {len(result['routes'])} routes, "
+                f"    [-] Cluster {cluster_id}: {len(result['routes'])} routes, "
                 f"{result['total_distance_km']:.1f} km, "
                 f"{result['total_time_min']:.0f} min"
             )
@@ -496,12 +498,12 @@ def solve_all_routes(
                 )
             ):
                 route_name = f"{cluster_id}_{route_idx+1}"
-                log.info(f"    + Route {route_name}:")
+                log.info(f"        [+] Route {route_name}:")
                 customer_num = 0
 
                 for node, arr, svc in zip(route, times, services):
                     if node == 0:
-                        log.info(f"       + DEPOT          @ {_format_time(arr)}")
+                        log.info(f"            #0 DEPOT          @ {_format_time(arr)}")
                     else:
                         customer_num += 1
                         dep = int(arr) + int(svc)
@@ -510,13 +512,13 @@ def solve_all_routes(
                             "customer_cleaned", "?"
                         )[:30]
                         log.info(
-                            f"       #{customer_num} {cust_name:<30s} "
+                            f"            #{customer_num} {cust_name:<30s} "
                             f"| Arrive: {_format_time(arr)} "
                             f"| Service: {int(svc):2d} min "
                             f"| Depart: {_format_time(dep)}"
                         )
         else:
-            log.warning(f"  ✗ Cluster {cluster_id}: no solution")
+            log.warning(f"[X] Cluster {cluster_id}: no solution")
 
     # Merge all route assignment columns back into the main DataFrame
     for col in [
@@ -531,6 +533,6 @@ def solve_all_routes(
         for col, val in data.items():
             df.at[idx, col] = val
 
-    log.info(f"VRP complete: {len(all_solutions)} clusters solved")
+    log.info(f"[V] VRP complete: {len(all_solutions)} clusters solved")
 
     return all_solutions, df

@@ -29,8 +29,10 @@ def build_distance_matrix_haversine(coords: List[Tuple[float, float]]) -> np.nda
 
     for i in range(n):
         for j in range(i + 1, n):
-            d = haversine(coords[i][0], coords[i][1],
-                          coords[j][0], coords[j][1])
+            d = haversine(
+                coords[i][0], coords[i][1],
+                coords[j][0], coords[j][1]
+            )
             mat[i][j] = d
             mat[j][i] = d
 
@@ -51,7 +53,7 @@ def nearest_neighbor_clustering(
       3. Continue until max_stops or max cumulative distance
       4. Start new route
     """
-    log.info("STEP 3: CLUSTERING (nearest-neighbor)")
+    log.info("[+] CLUSTERING (nearest-neighbor)")
 
     coords = list(zip(df["lat"].values, df["lng"].values))
     n = len(coords)
@@ -73,8 +75,11 @@ def nearest_neighbor_clustering(
             for i in range(n):
                 if visited[i]:
                     continue
-                d = haversine(current_lat, current_lng,
-                              coords[i][0], coords[i][1])
+
+                d = haversine(
+                    current_lat, current_lng,
+                    coords[i][0], coords[i][1]
+                )
                 
                 if d < best_dist:
                     best_dist = d
@@ -99,7 +104,7 @@ def nearest_neighbor_clustering(
             stops_in_route += 1
 
         log.debug(
-            f"  Route {route_id}: {stops_in_route} stops, "
+            f"[+] Route {route_id}: {stops_in_route} stops, "
             f"~{cumulative_dist:.1f} km (air)"
         )
 
@@ -107,7 +112,7 @@ def nearest_neighbor_clustering(
     df["route_cluster"] = route_labels
     num_routes = df["route_cluster"].nunique()
 
-    log.info(f"Formed {num_routes} route clusters for {n} customers")
+    log.info(f"[V] Formed {num_routes} route clusters for {n} customers")
 
     return df
 
@@ -121,7 +126,7 @@ def distance_based_grouping(
     Seed-expand clusters: pick the densest unvisited point,
     expand within `radius_km`, cap at max_stops.
     """
-    log.info("STEP 3: CLUSTERING (distance-based grouping)")
+    log.info("[+] CLUSTERING (distance-based grouping)")
 
     coords = list(zip(df["lat"].values, df["lng"].values))
     n = len(coords)
@@ -143,7 +148,7 @@ def distance_based_grouping(
                 1 for j in range(n)
                 if not visited[j] and dist_mat[i][j] <= radius_km
             )
-            
+
             if count > best_count:
                 best_count = count
                 best_seed = i
@@ -166,13 +171,13 @@ def distance_based_grouping(
             visited[j] = True
             route_labels[j] = route_id
 
-        log.debug(f"  Route {route_id}: {len(neighbours)} stops, seed={best_seed}")
+        log.debug(f"  [-] Route {route_id}: {len(neighbours)} stops, seed={best_seed}")
 
     df = df.copy()
     df["route_cluster"] = route_labels
     num_routes = df["route_cluster"].nunique()
-    log.info(f"Formed {num_routes} route clusters for {n} customers")
-    
+    log.info(f"[V] Formed {num_routes} route clusters for {n} customers")
+
     return df
 
 # Public entry point

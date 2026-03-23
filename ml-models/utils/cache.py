@@ -24,10 +24,10 @@ class JSONCache:
             with open(self.filepath, "r", encoding="utf-8") as f:
                 self._data = json.load(f)
 
-            log.info(f"V - Cache loaded: {len(self._data)} entries from {self.filepath}!")
+            log.info(f"[V] Cache loaded: {len(self._data)} entries from {self.filepath}!")
         else:
             self._data = {}
-            log.info(f"V - Cache file not found — creating {self.filepath}!")
+            log.info(f"[V] Cache file not found — creating {self.filepath}!")
 
     def _save(self):
         os.makedirs(os.path.dirname(self.filepath) or ".", exist_ok=True)

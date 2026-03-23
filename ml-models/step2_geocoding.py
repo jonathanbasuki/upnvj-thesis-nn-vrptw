@@ -45,7 +45,7 @@ class Geocoder:
         self.client = googlemaps.Client(key=CFG.GOOGLE_API_KEY)
         self.cache = JSONCache(CFG.GEOCODE_CACHE_FILE)
         self._api_calls = 0
-        log.info("Geocoder initialised (cache size: %d)", self.cache.size())
+        log.info("[-] Geocoder initialised (cache size: %d)", self.cache.size())
 
     # Internal retry wrapper with exponential backoff
     def _retry(self, func, *args, **kwargs) -> Any:
@@ -56,17 +56,17 @@ class Geocoder:
 
                 return result
             except googlemaps.exceptions.ApiError as e:
-                log.warning(f"API error (attempt {attempt}): {e}")
+                log.warning(f"[X] API error (attempt {attempt}): {e}")
             except googlemaps.exceptions.TransportError as e:
-                log.warning(f"Network error (attempt {attempt}): {e}")
+                log.warning(f"[X] Network error (attempt {attempt}): {e}")
             except Exception as e:
-                log.warning(f"Unexpected error (attempt {attempt}): {e}")
+                log.warning(f"[X] Unexpected error (attempt {attempt}): {e}")
 
             delay = CFG.GEOCODE_RETRY_DELAY * (2 ** (attempt - 1))
-            log.info(f"Retrying in {delay:.1f}s ...")
+            log.info(f"[!] Retrying in {delay:.1f}s ...")
             time.sleep(delay)
 
-        log.error("All retries failed.")
+        log.error("[X] All retries failed.")
 
         return None
 
@@ -123,7 +123,7 @@ class Geocoder:
             if not query.strip() or query.strip() == ", Jakarta, Indonesia":
                 continue
 
-            log.debug(f"  Strategy {idx + 1}: '{query}'")
+            log.debug(f"[-] Strategy {idx + 1}: '{query}'")
             result = self._retry(self.client.geocode, query, **kwargs)
 
             if not result:
@@ -136,7 +136,7 @@ class Geocoder:
                 lng = loc["lng"]
 
                 if _is_in_jakarta_bbox(lat, lng):
-                    log.debug(f"  ✅ Strategy {idx + 1} hit: ({lat}, {lng})")
+                    log.debug(f"[-] Strategy {idx + 1} hit: ({lat}, {lng})")
 
                     return {
                         "lat": lat,
@@ -149,7 +149,7 @@ class Geocoder:
                     }
                 else:
                     log.debug(
-                        f"  ⚠️ Strategy {idx + 1} outside bbox: ({lat}, {lng}) "
+                        f"[X] Strategy {idx + 1} outside bbox: ({lat}, {lng}) "
                         f"- {candidate.get('formatted_address', '')}"
                     )
 
@@ -167,7 +167,7 @@ class Geocoder:
         """
         for name_idx, name in enumerate(search_names):
             label = "primary" if name_idx == 0 else f"alt-{name_idx}"
-            log.debug(f"  Trying name ({label}): '{name}'")
+            log.debug(f"[-] Trying name ({label}): '{name}'")
 
             geo = self._try_geocode_strategies_single(address, name)
             if geo:
@@ -192,7 +192,7 @@ class Geocoder:
             label = "primary" if name_idx == 0 else f"alt-{name_idx}"
             query = f"{name} {address} Jakarta"
 
-            log.debug(f"  Places API ({label}): '{query}'")
+            log.debug(f"[-] Places API ({label}): '{query}'")
 
             try:
                 result = self._retry(
@@ -203,7 +203,7 @@ class Geocoder:
                     language="id",
                 )
             except Exception as e:
-                log.warning(f"Places search failed for '{name}': {e}")
+                log.warning(f"[X] Places search failed for '{name}': {e}")
 
                 continue
 
@@ -267,7 +267,7 @@ class Geocoder:
                 return cached
             else:
                 log.warning(
-                    f"Cached result outside bbox, re-geocoding: "
+                    f"[!] Cached result outside bbox, re-geocoding: "
                     f"{customer_name}"
                 )
                 self.cache.delete(cache_key)
@@ -278,7 +278,7 @@ class Geocoder:
         # Fallback: Places API text search across all names
         if not geo:
             log.info(
-                f"  Trying Places API for: {customer_name}"
+                f"[-] Trying Places API for: {customer_name}"
                 + (
                     f" (+ {len(search_names) - 1} alt names)"
                     if len(search_names) > 1
@@ -288,7 +288,7 @@ class Geocoder:
             geo = self._find_nearby_place(address, search_names)
 
         if not geo:
-            log.warning(f"❌ Geocode FAILED: {customer_name} | {address}")
+            log.warning(f"[X] Geocode FAILED: {customer_name} | {address}")
             return None
 
         entry = {
@@ -326,7 +326,7 @@ class Geocoder:
                     f"'{entry.get('matched_name', '')}')"
                 )
             log.info(
-                f"  ✅ {customer_name}: "
+                f"[-] {customer_name}: "
                 f"({entry['lat']:.6f}, {entry['lng']:.6f}) "
                 f"[strategy {entry.get('geocode_strategy')}]"
                 f"{matched_info}"
@@ -335,7 +335,7 @@ class Geocoder:
             return entry
         else:
             log.warning(
-                f"  ⚠️ Result outside Jakarta bbox: {customer_name} "
+                f"[!] Result outside Jakarta bbox: {customer_name} "
                 f"({entry['lat']}, {entry['lng']})"
             )
 
@@ -362,8 +362,6 @@ class Geocoder:
         opening_hours, geocode_status, geocode_strategy,
         matched_name, matched_name_type
         """
-        log.info(f"STEP 2: GEOCODING  ({len(df)} rows)")
-
         results = []
 
         from tqdm import tqdm
@@ -433,7 +431,7 @@ class Geocoder:
         ok = (df_geo["geocode_status"] == "OK").sum()
         fail = (df_geo["geocode_status"] == "FAILED").sum()
         log.info(
-            f"Geocoding done: {ok} OK, {fail} FAILED, "
+            f"[+] Geocoding done: {ok} OK, {fail} FAILED, "
             f"{self._api_calls} API calls"
         )
 
@@ -451,7 +449,7 @@ class Geocoder:
                 )
 
             log.info(
-                f"Coordinate ranges: "
+                f"[+] Coordinate ranges: "
                 f"lat [{valid['lat'].min():.4f}, {valid['lat'].max():.4f}], "
                 f"lng [{valid['lng'].min():.4f}, {valid['lng'].max():.4f}]"
             )
@@ -470,12 +468,12 @@ class Geocoder:
         outside = (~mask & df["lat"].notna()).sum()
 
         if outside > 0:
-            log.warning(f"⚠️ {outside} locations outside Jakarta bbox")
+            log.warning(f"[X] {outside} locations outside Jakarta bbox")
             bad = df[~mask & df["lat"].notna()]
 
             for _, row in bad.iterrows():
                 log.warning(
-                    f"  Outside bbox: "
+                    f"[!] Outside bbox: "
                     f"{row.get('customer_cleaned', 'N/A')} "
                     f"({row['lat']}, {row['lng']})"
                 )

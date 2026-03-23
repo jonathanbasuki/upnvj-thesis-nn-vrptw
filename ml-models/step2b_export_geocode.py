@@ -27,12 +27,10 @@ import json
 import pandas as pd
 from datetime import datetime
 from typing import Optional, Tuple, List
-
 from config import CFG
 from utils.logger import get_logger
 
 log = get_logger("ExportGeo")
-
 
 # PARSE OPENING HOURS → open_time, close_time
 def _parse_hours_to_hhmm(
@@ -130,7 +128,6 @@ def _parse_hours_to_hhmm(
 
     return (None, None)
 
-
 def _normalize_time(time_str: str) -> Optional[str]:
     """
     Normalize various time formats to HH:MM.
@@ -183,7 +180,6 @@ def _normalize_time(time_str: str) -> Optional[str]:
 
     return None
 
-
 # PROCESS DATAFRAME → ADD PARSED COLUMNS
 def enrich_with_parsed_hours(df: pd.DataFrame) -> pd.DataFrame:
     """
@@ -200,7 +196,6 @@ def enrich_with_parsed_hours(df: pd.DataFrame) -> pd.DataFrame:
 
     for _, row in df.iterrows():
         raw_hours = row.get("opening_hours")
-
         open_t, close_t = _parse_hours_to_hhmm(raw_hours)
 
         if open_t and close_t:
@@ -221,15 +216,13 @@ def enrich_with_parsed_hours(df: pd.DataFrame) -> pd.DataFrame:
     from_google = sum(1 for s in hour_sources if s == "GOOGLE_PLACES")
     from_default = sum(1 for s in hour_sources if s == "DEFAULT")
     log.info(
-        f"Opening hours: {from_google} from Google, "
+        f"[-] Opening hours: {from_google} from Google, "
         f"{from_default} using default ({CFG.DEFAULT_OPEN}-{CFG.DEFAULT_CLOSE})"
     )
 
     return df
 
-
 # EXPORT FUNCTIONS
-
 # Column order for export
 EXPORT_COLUMNS = [
     "customer_initial",
@@ -250,10 +243,8 @@ EXPORT_COLUMNS = [
     "coord_valid",
 ]
 
-
 def _prepare_export_df(df: pd.DataFrame) -> pd.DataFrame:
     """Prepare DataFrame with clean columns ready for export."""
-
     # Add open_time / close_time columns
     df = enrich_with_parsed_hours(df)
 
@@ -269,11 +260,11 @@ def _prepare_export_df(df: pd.DataFrame) -> pd.DataFrame:
 
     # Sort by cluster then customer_initial
     sort_cols = [c for c in ["cluster", "customer_initial"] if c in export_df.columns]
+    
     if sort_cols:
         export_df = export_df.sort_values(sort_cols).reset_index(drop=True)
 
     return export_df
-
 
 def export_to_csv(
     df: pd.DataFrame,
@@ -283,28 +274,27 @@ def export_to_csv(
     Export geocoding results to CSV.
     Can be opened directly in Excel / Google Sheets.
     """
-    log.info("EXPORT GEOCODED DATA → CSV")
+    log.info("[+] EXPORT GEOCODED DATA → CSV")
 
     export_df = _prepare_export_df(df)
 
     os.makedirs(os.path.dirname(filepath) or ".", exist_ok=True)
     export_df.to_csv(filepath, index=False, encoding="utf-8-sig")
-    #                                        utf-8-sig ensures Excel can read Indonesian characters
 
-    log.info(f"✓ CSV exported: {filepath}")
-    log.info(f"  Rows: {len(export_df)}")
-    log.info(f"  Columns: {list(export_df.columns)}")
+    log.info(f"[V] CSV exported: {filepath}")
+    log.info(f"    Rows: {len(export_df)}")
+    log.info(f"    Columns: {list(export_df.columns)}")
 
     _print_summary(export_df)
-    return filepath
 
+    return filepath
 
 def export_to_json(
     df: pd.DataFrame,
     filepath: str = "data/geocoded_customers.json",
 ) -> str:
     """Export geocoding results to structured JSON."""
-    log.info("EXPORT GEOCODED DATA → JSON")
+    log.info("[V] EXPORT GEOCODED DATA → JSON")
 
     export_df = _prepare_export_df(df)
 
@@ -337,12 +327,12 @@ def export_to_json(
     with open(filepath, "w", encoding="utf-8") as f:
         json.dump(output, f, ensure_ascii=False, indent=2, default=str)
 
-    log.info(f"✓ JSON exported: {filepath}")
-    log.info(f"  Rows: {len(export_df)}")
+    log.info(f"[V] JSON exported: {filepath}")
+    log.info(f"    Rows: {len(export_df)}")
 
     _print_summary(export_df)
-    return filepath
 
+    return filepath
 
 def export_to_excel(
     df: pd.DataFrame,
@@ -352,13 +342,13 @@ def export_to_excel(
     Export to Excel with formatting.
     Requires: pip install openpyxl
     """
-    log.info("EXPORT GEOCODED DATA → EXCEL")
+    log.info("[+] EXPORT GEOCODED DATA → EXCEL")
 
     try:
         import openpyxl
     except ImportError:
-        log.warning("openpyxl not installed. Run: pip install openpyxl")
-        log.warning("Falling back to CSV export...")
+        log.warning("[!] openpyxl not installed. Run: pip install openpyxl")
+        
         return export_to_csv(df, filepath.replace(".xlsx", ".csv"))
 
     export_df = _prepare_export_df(df)
@@ -399,6 +389,7 @@ def export_to_excel(
         # Sheet 3: Customers with missing opening hours (for follow-up)
         if "hours_source" in export_df.columns:
             no_hours = export_df[export_df["hours_source"] == "DEFAULT"]
+
             if len(no_hours) > 0:
                 no_hours.to_excel(
                     writer, sheet_name="Missing Hours", index=False
@@ -407,25 +398,28 @@ def export_to_excel(
         # Auto-fit column width for all sheets
         for sheet_name in writer.sheets:
             ws = writer.sheets[sheet_name]
+
             for col in ws.columns:
                 max_length = 0
                 column_letter = col[0].column_letter
+
                 for cell in col:
                     try:
                         if cell.value:
                             max_length = max(max_length, len(str(cell.value)))
                     except (TypeError, AttributeError):
                         pass
+
                 adjusted_width = min(max_length + 2, 50)
                 ws.column_dimensions[column_letter].width = adjusted_width
 
-    log.info(f"✓ Excel exported: {filepath}")
-    log.info(f"  Rows: {len(export_df)}")
-    log.info(f"  Sheets: Geocoded Data, Summary, Missing Hours")
+    log.info(f"[V] Excel exported: {filepath}")
+    log.info(f"    Rows: {len(export_df)}")
+    log.info(f"    Sheets: Geocoded Data, Summary, Missing Hours")
 
     _print_summary(export_df)
-    return filepath
 
+    return filepath
 
 # SUMMARY PRINTER
 def _print_summary(df: pd.DataFrame):
@@ -452,16 +446,6 @@ def _print_summary(df: pd.DataFrame):
     log.info(f"│ Hours DEFAULT:          {from_default:>6}                 │")
     log.info(f"│ Default: {CFG.DEFAULT_OPEN} - {CFG.DEFAULT_CLOSE}                        │")
     log.info("└────────────────────────────────────────────────┘")
-
-    # Print sample rows
-    if total > 0:
-        log.info("\n  📋 Sample data (first 3 rows):")
-        sample_cols = ["customer_cleaned", "lat", "lng", "open_time", "close_time", "hours_source"]
-        available = [c for c in sample_cols if c in df.columns]
-        for _, row in df.head(3).iterrows():
-            parts = [f"{c}={row[c]}" for c in available]
-            log.info(f"    {' | '.join(parts)}")
-
 
 # MAIN EXPORT FUNCTION (called from main.py)
 def export_geocoded_data(
@@ -494,16 +478,15 @@ def export_geocoded_data(
             # Also save a timestampless version (overwrite) for convenience
             latest_path = os.path.join(output_dir, "geocoded_customers_latest.csv")
             export_to_csv(df, latest_path)
-
         elif fmt == "json":
             path = os.path.join(output_dir, f"geocoded_customers_{timestamp}.json")
             results["json"] = export_to_json(df, path)
-
         elif fmt == "xlsx":
             path = os.path.join(output_dir, f"geocoded_customers_{timestamp}.xlsx")
             results["xlsx"] = export_to_excel(df, path)
 
-    log.info(f"\n✅ Export complete! Files saved in: {output_dir}/")
+    log.info(f"[V] Export complete! Files saved in: {output_dir}/")
+
     for fmt, path in results.items():
         log.info(f"   {fmt.upper():>5}: {path}")
 
