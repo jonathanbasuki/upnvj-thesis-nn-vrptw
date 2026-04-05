@@ -1,0 +1,172 @@
+{
+  "metadata": {
+    "generated_at": "2026-03-30T21:38:25.880552",
+    "depot": {
+      "lat": -6.193080657069913,
+      "lng": 106.7444999579357,
+      "address": "Jl. Aries Mustika 8 Blok A3 No. 9, Kec. Kembangan, Jakarta Barat"
+    },
+    "metrics": {
+      "total_distance_km": 94.47,
+      "total_time_min": 218.0,
+      "total_time_hours": 3.63,
+      "total_stops": 5,
+      "total_routes": 1,
+      "on_time_deliveries": 5,
+      "late_deliveries": 0,
+      "on_time_rate_pct": 100.0,
+      "avg_distance_per_stop_km": 18.89,
+      "route_details": [
+        {
+          "cluster": 1,
+          "route": 1,
+          "stops": 5,
+          "distance_km": 94.47,
+          "time_min": 218.0,
+          "on_time": 5,
+          "late": 0,
+          "efficiency_stops_per_km": 0.05
+        }
+      ]
+    }
+  },
+  "routes": [
+    {
+      "route_id": "1_1",
+      "stops": [
+        {
+          "type": "depot",
+          "order": 0,
+          "lat": -6.193080657069913,
+          "lng": 106.7444999579357,
+          "arrival_time": "08:00",
+          "service_time_min": 0,
+          "departure_time": "08:00"
+        },
+        {
+          "type": "customer",
+          "order": 1,
+          "cleaned_name": "APOTEK K-24 PESANGGRAHAN",
+          "original_name": "K-24 PESANGGRAHAN APT",
+          "address": "JALAN. PESANGGRAHAN RAYA NO.35B MERUYA UTARA, KECAMATAN. KEMBANGAN",
+          "lat": -6.1937907,
+          "lng": 106.7558889,
+          "arrival_time": "08:06",
+          "arrival_minutes": 486,
+          "service_time_min": 12,
+          "departure_time": "08:18",
+          "departure_minutes": 498,
+          "opening_hours": [
+            "Senin: Buka 24 jam",
+            "Selasa: Buka 24 jam",
+            "Rabu: Buka 24 jam",
+            "Kamis: Buka 24 jam",
+            "Jumat: Buka 24 jam",
+            "Sabtu: Buka 24 jam",
+            "Minggu: Buka 24 jam"
+          ],
+          "place_name": "Apotek K-24 Pesanggrahan Jakarta Barat",
+          "customer_initial": "B11",
+          "cluster": "B"
+        },
+        {
+          "type": "customer",
+          "order": 2,
+          "cleaned_name": "APOTEK ARIE YANI",
+          "original_name": "ARIE YANI APT",
+          "address": "JALAN. BUARAN RAYA 9-A RT 001/15 KLENDER, DUREN SAWIT",
+          "lat": -6.2210652,
+          "lng": 106.9173437,
+          "arrival_time": "09:03",
+          "arrival_minutes": 543,
+          "service_time_min": 12,
+          "departure_time": "09:15",
+          "departure_minutes": 555,
+          "opening_hours": null,
+          "place_name": "Jl. Buaran Raya No.9A",
+          "customer_initial": "D01",
+          "cluster": "D"
+        },
+        {
+          "type": "customer",
+          "order": 3,
+          "cleaned_name": "APOTEK TITI MURNI",
+          "original_name": "TITI MURNI APT",
+          "address": "JALAN. KRAMAT RAYA NO.128 RT1/RW8 KENARI, KECAMATAN. SENEN",
+          "lat": -6.1855402,
+          "lng": 106.8440879,
+          "arrival_time": "09:40",
+          "arrival_minutes": 580,
+          "service_time_min": 12,
+          "departure_time": "09:52",
+          "departure_minutes": 592,
+          "opening_hours": [
+            "Senin: Buka 24 jam",
+            "Selasa: Buka 24 jam",
+            "Rabu: Buka 24 jam",
+            "Kamis: Buka 24 jam",
+            "Jumat: Buka 24 jam",
+            "Sabtu: Buka 24 jam",
+            "Minggu: Buka 24 jam"
+          ],
+          "place_name": "Apotek Titi Murni 128",
+          "customer_initial": "C31",
+          "cluster": "C"
+        },
+        {
+          "type": "customer",
+          "order": 4,
+          "cleaned_name": "TOKO OBAT DUTA BUAH",
+          "original_name": "TOKO DUTA BUAH",
+          "address": "JALAN. JALUR SUTERA NO.01, PAKUALAM, KECAMATAN. SERPONG UTARA,",
+          "lat": -6.233742899999999,
+          "lng": 106.6593065,
+          "arrival_time": "10:34",
+          "arrival_minutes": 634,
+          "service_time_min": 12,
+          "departure_time": "10:46",
+          "departure_minutes": 646,
+          "opening_hours": null,
+          "place_name": "Jl. Jalur Sutera No.1",
+          "customer_initial": "A228",
+          "cluster": "A2"
+        },
+        {
+          "type": "customer",
+          "order": 5,
+          "cleaned_name": "APOTEK LABORA JAYA",
+          "original_name": "LABORA JAYA APT",
+          "address": "JALAN. DHARMA KENCANA BLOK G NO.11 RT2/RW7, RUKO TAMAN SEMANAN INDAH DURI KOSAMBI, KECAMATAN. CENGKARENG",
+          "lat": -6.163946,
+          "lng": 106.7225762,
+          "arrival_time": "11:10",
+          "arrival_minutes": 670,
+          "service_time_min": 12,
+          "departure_time": "11:22",
+          "departure_minutes": 682,
+          "opening_hours": [
+            "Senin: 08.00–21.00",
+            "Selasa: 08.00–21.00",
+            "Rabu: 08.00–21.00",
+            "Kamis: 08.00–21.00",
+            "Jumat: 08.00–21.00",
+            "Sabtu: 08.00–21.00",
+            "Minggu: 09.00–21.00"
+          ],
+          "place_name": "Apotek Labora Jaya",
+          "customer_initial": "A112",
+          "cluster": "A1"
+        },
+        {
+          "type": "depot",
+          "order": 0,
+          "lat": -6.193080657069913,
+          "lng": 106.7444999579357,
+          "arrival_time": "11:38",
+          "service_time_min": 0,
+          "departure_time": "11:38"
+        }
+      ]
+    }
+  ]
+}

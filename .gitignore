@@ -1,3 +1,4 @@
+# AI Models
 .idea/
 .vscode/
 *.swp
@@ -16,5 +17,49 @@ venv/
 .env
 
 ml-models-v2/
-
 ml-models/data/
+
+# Android
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.log
+
+/build/
+/captures/
+/outputs/
+/generated/
+
+.gradle/
+local.properties
+gradle.properties
+
+.idea/
+*.iml
+*.ipr
+*.iws
+
+.DS_Store
+Thumbs.db
+
+*.kotlin_module
+
+.externalNativeBuild/
+.cxx/
+
+google-services.json
+
+*.keystore
+*.jks
+*.key
+*.pem
+*.p12
+
+com_crashlytics_export_strings.xml
+
+.navigation/
+
+*.swp
+*~
