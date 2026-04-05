@@ -181,7 +181,7 @@ def main():
     evaluate_routes      = steps["evaluate_routes"]
     generate_output_json = steps["generate_output_json"]
     generate_map         = steps["generate_map"]
-    
+
     log.info("[V] All modules loaded")
 
     # Validate API key before starting any step
@@ -257,7 +257,7 @@ def main():
     # Step 6: Output JSON + Map
     log.info(">>> STEP 6: Output JSON + Map")
     json_path = generate_output_json(routed_df, solutions, metrics)
-    map_path = generate_map(routed_df, solutions)
+    # map_path = generate_map(routed_df, solutions)
     log.info("<<< STEP 6 done")
     
     # Final summary
@@ -268,7 +268,7 @@ def main():
     log.info(f"        XLSX:  {export_files.get('xlsx', 'N/A')}")
     log.info("    [+] VRP RESULTS (Step 4-6):")
     log.info(f"        Routes JSON: {json_path}")
-    log.info(f"        Routes Map:  {map_path}")
+    # log.info(f"        Routes Map:  {map_path}")
     log.info("    [+] KEY METRICS:")
     log.info(f"        Distance:  {metrics.get('total_distance_km', 'N/A')} km")
     log.info(f"        Time:      {metrics.get('total_time_hours', 'N/A')} hours")
