@@ -15,6 +15,9 @@ interface RouteDao {
     @Query("SELECT * FROM routes WHERE id = :id")
     suspend fun getRouteById(id: String): RouteEntity?
 
+    @Query("SELECT * FROM routes WHERE id = :id")
+    fun getRouteByIdFlow(id: String): Flow<RouteEntity?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRoute(route: RouteEntity)
 

@@ -1,10 +1,9 @@
 package io.github.jonathanbasuki.palem_mustika_delivery.presentation.home
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Route
@@ -16,17 +15,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import io.github.jonathanbasuki.palem_mustika_delivery.presentation.components.ActiveRouteCard
+import io.github.jonathanbasuki.palem_mustika_delivery.presentation.history.HistoryCard
+import io.github.jonathanbasuki.palem_mustika_delivery.presentation.history.HistoryDetailDialog
+import io.github.jonathanbasuki.palem_mustika_delivery.presentation.history.HistoryViewModel
+import java.text.SimpleDateFormat
+import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    onNavigateToSelectCustomers: () -> Unit,  // ← removed onNavigateToCreateRoute
+    onNavigateToSelectCustomers: () -> Unit,
     onNavigateToRouteDetail: (String) -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToProfile: () -> Unit,
-    viewModel: HomeViewModel = hiltViewModel()
+    viewModel: HomeViewModel = hiltViewModel(),
+    historyViewModel: HistoryViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val historyState by historyViewModel.uiState.collectAsState()
+    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
 
     Scaffold(
         topBar = {
@@ -47,9 +54,6 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onNavigateToHistory) {
-                        Icon(Icons.Default.History, contentDescription = "History")
-                    }
                     IconButton(onClick = onNavigateToProfile) {
                         Icon(Icons.Default.Person, contentDescription = "Profile")
                     }
@@ -57,74 +61,86 @@ fun HomeScreen(
             )
         }
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            if (uiState.isLoading) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(160.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            // ── Active Route Section ──────────────────────────────
+            item {
+                if (uiState.isLoading) {
+                    Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    }
+                } else if (uiState.activeRoute != null) {
+                    Text(
+                        "Current Route",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ActiveRouteCard(
+                        route = uiState.activeRoute!!,
+                        onClick = { onNavigateToRouteDetail(uiState.activeRoute!!.id) }
+                    )
+                } else {
+                    EmptyRouteCard()
                 }
-            } else if (uiState.activeRoute != null) {
-                Text(
-                    "Current Route",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                ActiveRouteCard(
-                    route = uiState.activeRoute!!,
-                    onClick = { onNavigateToRouteDetail(uiState.activeRoute!!.id) }
-                )
-            } else {
-                EmptyRouteCard()
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Select Destinations Button
-            Button(
-                onClick = onNavigateToSelectCustomers,  // ← fixed
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Icon(Icons.Default.AddLocation, contentDescription = null,  // ← better icon
-                    modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Select Destinations", style = MaterialTheme.typography.titleMedium)
+            // ── Action Buttons ──────────────────────────────────
+            item {
+                Button(
+                    onClick = onNavigateToSelectCustomers,
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Icon(Icons.Default.AddLocation, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Select Destinations", style = MaterialTheme.typography.titleMedium)
+                }
             }
 
-            // Quick Actions
-            Text(
-                "Quick Actions",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                QuickActionCard(
-                    icon = Icons.Default.History,
-                    label = "Route History",
-                    onClick = onNavigateToHistory,
-                    modifier = Modifier.weight(1f)
-                )
-                QuickActionCard(
-                    icon = Icons.Default.Map,
-                    label = "View Map",
-                    onClick = { uiState.activeRoute?.let { onNavigateToRouteDetail(it.id) } },
-                    modifier = Modifier.weight(1f)
-                )
+            // ── Recent History Section ──────────────────────────
+            if (historyState.history.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Recent History",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        TextButton(onClick = onNavigateToHistory) {
+                            Text("See All")
+                        }
+                    }
+                }
+
+                items(historyState.history.take(5), key = { "hist_${it.id}" }) { history ->
+                    HistoryCard(
+                        history = history,
+                        dateFormat = dateFormat,
+                        onClick = { historyViewModel.selectHistory(history) },
+                        onDelete = { historyViewModel.deleteHistory(history.id) }
+                    )
+                }
             }
         }
+    }
+
+    // History Detail Dialog (handled by historyViewModel)
+    historyState.selectedHistory?.let { history ->
+        HistoryDetailDialog(
+            history = history,
+            onDismiss = { historyViewModel.selectHistory(null) }
+        )
     }
 }
 
@@ -136,9 +152,7 @@ fun EmptyRouteCard() {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(
-            modifier = Modifier
-                .padding(32.dp)
-                .fillMaxWidth(),
+            modifier = Modifier.padding(32.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
@@ -154,42 +168,10 @@ fun EmptyRouteCard() {
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
             )
             Text(
-                "Tap below to select destinations",  // ← updated hint text
+                "Tap below to select destinations",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
             )
-        }
-    }
-}
-
-@Composable
-fun QuickActionCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium)
         }
     }
 }

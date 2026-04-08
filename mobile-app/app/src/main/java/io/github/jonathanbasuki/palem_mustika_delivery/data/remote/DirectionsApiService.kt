@@ -21,7 +21,9 @@ interface DirectionsApiService {
 @Serializable
 data class DirectionsResponse(
     val routes: List<DirectionsRoute> = emptyList(),
-    val status: String = ""
+    val status: String = "",
+    @SerialName("error_message")
+    val errorMessage: String? = null
 )
 
 @Serializable

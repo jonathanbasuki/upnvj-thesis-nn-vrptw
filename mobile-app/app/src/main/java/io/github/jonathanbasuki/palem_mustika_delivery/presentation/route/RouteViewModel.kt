@@ -7,8 +7,9 @@ import io.github.jonathanbasuki.palem_mustika_delivery.domain.usecase.*
 import com.google.android.gms.maps.model.LatLng
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.jonathanbasuki.palem_mustika_delivery.data.remote.DirectionsApiService
-import io.github.jonathanbasuki.palem_mustika_delivery.data.remote.VrpApiService
 import io.github.jonathanbasuki.palem_mustika_delivery.domain.repository.RouteRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -17,7 +18,8 @@ import javax.inject.Named
 
 data class RouteSegment(
     val points: List<LatLng>,
-    val stopId: String? = null
+    val stopId: String? = null,
+    val isRoadPath: Boolean = false
 )
 
 data class RouteUiState(
@@ -25,22 +27,13 @@ data class RouteUiState(
     val route: Route? = null,
     val currentStopIndex: Int = 0,
     val polylinePoints: List<LatLng> = emptyList(),
-    val routeSegments: List<RouteSegment> = emptyList(), // New field for colored segments
-    val currentSegmentPoints: List<LatLng> = emptyList(),
+    val routeSegments: List<RouteSegment> = emptyList(), 
     val error: String? = null,
     val isRouteStarted: Boolean = false,
     val elapsedTimeSeconds: Long = 0L
 )
 
-data class CreateRouteState(
-    val customers: List<Customer> = emptyList(),
-    val selectedCustomers: Set<String> = emptySet(),
-    val searchQuery: String = "",
-    val isLoading: Boolean = false,
-    val previewCustomer: Customer? = null,
-    val error: String? = null
-)
-
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class RouteViewModel @Inject constructor(
     private val saveRouteUseCase: SaveRouteUseCase,
@@ -48,144 +41,136 @@ class RouteViewModel @Inject constructor(
     private val markDepartureUseCase: MarkDepartureUseCase,
     private val routeRepository: RouteRepository,
     private val directionsApiService: DirectionsApiService,
-    private val vrpApiService: VrpApiService,
-    private val json: Json,
     @Named("maps_api_key") private val apiKey: String
 ) : ViewModel() {
 
+    private val _routeId = MutableStateFlow<String?>(null)
     private val _routeState = MutableStateFlow(RouteUiState())
     val routeState: StateFlow<RouteUiState> = _routeState.asStateFlow()
 
-    fun loadRouteById(routeId: String) {
-        viewModelScope.launch {
-            _routeState.update { it.copy(isLoading = true) }
-            try {
-                val route = routeRepository.getRouteById(routeId)
+    private var directionsJob: Job? = null
+
+    init {
+        _routeId
+            .filterNotNull()
+            .flatMapLatest { id -> routeRepository.getRouteByIdFlow(id) }
+            .onEach { route ->
                 if (route != null) {
                     val currentIdx = route.stops.indexOfFirst {
                         it.status == StopStatus.CURRENT || it.status == StopStatus.PENDING || it.status == StopStatus.ARRIVED
-                    }.coerceAtLeast(0)
-                    _routeState.update {
+                    }
+                    
+                    val finalIdx = if (currentIdx == -1 && route.status == RouteStatus.COMPLETED) {
+                        route.stops.size
+                    } else {
+                        currentIdx.coerceAtLeast(0)
+                    }
+                    
+                    val isStarted = route.status == RouteStatus.IN_PROGRESS || route.status == RouteStatus.COMPLETED
+                    
+                    _routeState.update { 
                         it.copy(
-                            isLoading = false,
                             route = route,
-                            currentStopIndex = currentIdx,
-                            isRouteStarted = route.status == RouteStatus.IN_PROGRESS || route.status == RouteStatus.COMPLETED
+                            currentStopIndex = finalIdx,
+                            isRouteStarted = isStarted,
+                            isLoading = false
                         )
                     }
-                    fetchDirections(route)
-                    fetchCurrentSegment(route, currentIdx)
-                } else {
-                    _routeState.update { it.copy(isLoading = false, error = "Route not found") }
+                    
+                    val segments = _routeState.value.routeSegments
+                    val hasRoadPaths = segments.any { it.isRoadPath }
+                    
+                    if (segments.isEmpty()) {
+                        generateFallbackSegments(route)
+                        fetchDirections(route)
+                    } else if (!hasRoadPaths) {
+                        fetchDirections(route)
+                    }
                 }
-            } catch (e: Exception) {
-                _routeState.update { it.copy(isLoading = false, error = e.message) }
             }
+            .launchIn(viewModelScope)
+    }
+
+    fun loadRouteById(routeId: String) {
+        if (_routeId.value != routeId) {
+            _routeState.value = RouteUiState(isLoading = true)
+            _routeId.value = routeId
         }
     }
 
-    private fun fetchDirections(route: Route) {
+    private fun generateFallbackSegments(route: Route) {
         if (route.stops.isEmpty()) return
+        val hasDepot = route.metadata.depotLat != 0.0
+        val segments = mutableListOf<RouteSegment>()
+        val depot = if (hasDepot) LatLng(route.metadata.depotLat, route.metadata.depotLng) else null
 
-        viewModelScope.launch {
+        if (hasDepot) {
+            segments.add(RouteSegment(listOf(depot!!, LatLng(route.stops[0].lat, route.stops[0].lng)), route.stops[0].id, false))
+            for (i in 1 until route.stops.size) {
+                segments.add(RouteSegment(listOf(LatLng(route.stops[i-1].lat, route.stops[i-1].lng), LatLng(route.stops[i].lat, route.stops[i].lng)), route.stops[i].id, false))
+            }
+            segments.add(RouteSegment(listOf(LatLng(route.stops.last().lat, route.stops.last().lng), depot), "depot", false))
+        } else {
+            for (i in 1 until route.stops.size) {
+                segments.add(RouteSegment(listOf(LatLng(route.stops[i-1].lat, route.stops[i-1].lng), LatLng(route.stops[i].lat, route.stops[i].lng)), route.stops[i].id, false))
+            }
+        }
+        _routeState.update { it.copy(routeSegments = segments) }
+    }
+
+    private fun fetchDirections(route: Route) {
+        if (route.stops.isEmpty() || apiKey.isBlank()) return
+        
+        directionsJob?.cancel()
+        directionsJob = viewModelScope.launch {
             try {
                 val hasDepot = route.metadata.depotLat != 0.0
                 val depotCoords = "${route.metadata.depotLat},${route.metadata.depotLng}"
                 val origin = if (hasDepot) depotCoords else "${route.stops.first().lat},${route.stops.first().lng}"
                 val destination = if (hasDepot) depotCoords else "${route.stops.last().lat},${route.stops.last().lng}"
                 
-                val waypoints = if (hasDepot) {
-                    route.stops.joinToString("|") { "${it.lat},${it.lng}" }
+                val waypointList = if (hasDepot) {
+                    route.stops.map { "${it.lat},${it.lng}" }
                 } else {
-                    if (route.stops.size > 2) {
-                        route.stops.subList(1, route.stops.size - 1).joinToString("|") { "${it.lat},${it.lng}" }
-                    } else null
+                    if (route.stops.size > 2) route.stops.subList(1, route.stops.size - 1).map { "${it.lat},${it.lng}" } else emptyList()
                 }
+                
+                val waypoints = if (waypointList.isNotEmpty()) "optimize:false|" + waypointList.joinToString("|") else null
 
-                val response = directionsApiService.getDirections(
-                    origin = origin,
-                    destination = destination,
-                    waypoints = waypoints,
-                    apiKey = apiKey
-                )
+                val response = directionsApiService.getDirections(origin = origin, destination = destination, waypoints = waypoints, apiKey = apiKey)
 
                 if (response.status == "OK" && response.routes.isNotEmpty()) {
-                    val overviewPoints = decodePolyline(response.routes[0].overviewPolyline.points)
-                    
-                    // Parse detailed segments for each leg
                     val segments = response.routes[0].legs.mapIndexed { index, leg ->
-                        val points = leg.steps.flatMap { decodePolyline(it.polyline.points) }
-                        val stopId = route.stops.getOrNull(index)?.id
-                        RouteSegment(points, stopId)
+                        val roadPoints = leg.steps.flatMap { step -> decodePolyline(step.polyline.points) }
+                        val stopId = if (hasDepot) {
+                            if (index < route.stops.size) route.stops[index].id else "depot"
+                        } else {
+                            if (index + 1 < route.stops.size) route.stops[index + 1].id else null
+                        }
+                        RouteSegment(points = roadPoints, stopId = stopId, isRoadPath = true)
                     }
-                    
-                    _routeState.update { it.copy(
-                        polylinePoints = overviewPoints,
-                        routeSegments = segments
-                    ) }
-                }
-            } catch (e: Exception) {}
-        }
-    }
-
-    private fun fetchCurrentSegment(route: Route, currentIdx: Int) {
-        if (!routeState.value.isRouteStarted || route.status == RouteStatus.COMPLETED) {
-            _routeState.update { it.copy(currentSegmentPoints = emptyList()) }
-            return
-        }
-
-        viewModelScope.launch {
-            try {
-                val currentStop = route.stops.getOrNull(currentIdx) ?: return@launch
-                val origin = if (currentIdx == 0) {
-                    if (route.metadata.depotLat != 0.0) "${route.metadata.depotLat},${route.metadata.depotLng}"
-                    else "${currentStop.lat},${currentStop.lng}"
+                    _routeState.update { it.copy(routeSegments = segments, error = null) }
                 } else {
-                    val prev = route.stops[currentIdx - 1]
-                    "${prev.lat},${prev.lng}"
+                    val errorMsg = response.errorMessage ?: "API Error: ${response.status}"
+                    _routeState.update { it.copy(error = errorMsg) }
                 }
-                val destination = "${currentStop.lat},${currentStop.lng}"
-
-                val response = directionsApiService.getDirections(origin = origin, destination = destination, apiKey = apiKey)
-                if (response.status == "OK" && response.routes.isNotEmpty()) {
-                    val points = decodePolyline(response.routes[0].overviewPolyline.points)
-                    _routeState.update { it.copy(currentSegmentPoints = points) }
-                }
-            } catch (e: Exception) {}
+            } catch (e: Exception) {
+                _routeState.update { it.copy(error = "No connection to Google Maps") }
+            }
         }
     }
 
     private fun decodePolyline(encoded: String): List<LatLng> {
         val poly = ArrayList<LatLng>()
-        var index = 0
-        val len = encoded.length
-        var lat = 0
-        var lng = 0
-
+        var index = 0; val len = encoded.length; var lat = 0; var lng = 0
         while (index < len) {
-            var b: Int
-            var shift = 0
-            var result = 0
-            do {
-                b = encoded[index++].code - 63
-                result = result or (b and 0x1f shl shift)
-                shift += 5
-            } while (b >= 0x20)
-            val dlat = if (result and 1 != 0) (result shr 1).inv() else result shr 1
-            lat += dlat
-
-            shift = 0
-            result = 0
-            do {
-                b = encoded[index++].code - 63
-                result = result or (b and 0x1f shl shift)
-                shift += 5
-            } while (b >= 0x20)
-            val dlng = if (result and 1 != 0) (result shr 1).inv() else result shr 1
-            lng += dlng
-
-            val p = LatLng(lat.toDouble() / 1E5, lng.toDouble() / 1E5)
-            poly.add(p)
+            var b: Int; var shift = 0; var result = 0
+            do { b = encoded[index++].code - 63; result = result or (b and 0x1f shl shift); shift += 5 } while (b >= 0x20)
+            lat += if (result and 1 != 0) (result shr 1).inv() else result shr 1
+            shift = 0; result = 0
+            do { b = encoded[index++].code - 63; result = result or (b and 0x1f shl shift); shift += 5 } while (b >= 0x20)
+            lng += if (result and 1 != 0) (result shr 1).inv() else result shr 1
+            poly.add(LatLng(lat.toDouble() / 1E5, lng.toDouble() / 1E5))
         }
         return poly
     }
@@ -193,50 +178,17 @@ class RouteViewModel @Inject constructor(
     fun startRoute() {
         val route = _routeState.value.route ?: return
         if (_routeState.value.isRouteStarted) return
-
         val updatedStops = route.stops.mapIndexed { index, stop ->
             if (index == 0 && stop.status == StopStatus.PENDING) stop.copy(status = StopStatus.CURRENT) else stop
         }
-        val updatedRoute = route.copy(stops = updatedStops, status = RouteStatus.IN_PROGRESS)
-        viewModelScope.launch {
-            saveRouteUseCase(updatedRoute)
-            _routeState.update { it.copy(route = updatedRoute, isRouteStarted = true) }
-            fetchCurrentSegment(updatedRoute, 0)
-        }
+        viewModelScope.launch { saveRouteUseCase(route.copy(stops = updatedStops, status = RouteStatus.IN_PROGRESS)) }
     }
 
     fun markArrival(stopId: String) {
-        viewModelScope.launch {
-            val route = _routeState.value.route ?: return@launch
-            val updated = markArrivalUseCase(route, stopId)
-            _routeState.update { it.copy(route = updated) }
-        }
+        viewModelScope.launch { val r = _routeState.value.route ?: return@launch; markArrivalUseCase(r, stopId) }
     }
 
     fun markDeparture(stopId: String) {
-        viewModelScope.launch {
-            val route = _routeState.value.route ?: return@launch
-            val updated = markDepartureUseCase(route, stopId)
-            val nextIdx = updated.stops.indexOfFirst { it.status == StopStatus.CURRENT || it.status == StopStatus.PENDING }
-            _routeState.update { it.copy(route = updated, currentStopIndex = nextIdx.coerceAtLeast(0)) }
-            if (nextIdx != -1) fetchCurrentSegment(updated, nextIdx)
-            else if (updated.status == RouteStatus.COMPLETED && updated.metadata.depotLat != 0.0) fetchDepotReturnSegment(updated)
-            else _routeState.update { it.copy(currentSegmentPoints = emptyList()) }
-        }
-    }
-
-    private fun fetchDepotReturnSegment(route: Route) {
-        viewModelScope.launch {
-            try {
-                val lastStop = route.stops.last()
-                val origin = "${lastStop.lat},${lastStop.lng}"
-                val destination = "${route.metadata.depotLat},${route.metadata.depotLng}"
-                val response = directionsApiService.getDirections(origin = origin, destination = destination, apiKey = apiKey)
-                if (response.status == "OK" && response.routes.isNotEmpty()) {
-                    val points = decodePolyline(response.routes[0].overviewPolyline.points)
-                    _routeState.update { it.copy(currentSegmentPoints = points) }
-                }
-            } catch (e: Exception) {}
-        }
+        viewModelScope.launch { val r = _routeState.value.route ?: return@launch; markDepartureUseCase(r, stopId) }
     }
 }

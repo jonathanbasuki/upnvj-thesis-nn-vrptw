@@ -61,6 +61,9 @@ class RouteRepositoryImpl @Inject constructor(
     override suspend fun getRouteById(id: String): Route? =
         routeDao.getRouteById(id)?.toDomain(json)
 
+    override fun getRouteByIdFlow(id: String): Flow<Route?> =
+        routeDao.getRouteByIdFlow(id).map { it?.toDomain(json) }
+
     override suspend fun completeRoute(route: Route) {
         val completedRoute = route.copy(
             status = RouteStatus.COMPLETED,

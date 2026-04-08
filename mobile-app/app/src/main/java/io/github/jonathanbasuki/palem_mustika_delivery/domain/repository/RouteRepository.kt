@@ -10,6 +10,7 @@ interface RouteRepository {
     suspend fun updateRoute(route: Route)
     suspend fun deleteRoute(id: String)
     suspend fun getRouteById(id: String): Route?
+    fun getRouteByIdFlow(id: String): Flow<Route?>
     suspend fun completeRoute(route: Route)
 }
 
