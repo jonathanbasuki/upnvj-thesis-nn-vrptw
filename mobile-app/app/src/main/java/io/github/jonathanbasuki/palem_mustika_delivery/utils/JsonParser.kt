@@ -6,20 +6,16 @@ import io.github.jonathanbasuki.palem_mustika_delivery.domain.model.Route
 import io.github.jonathanbasuki.palem_mustika_delivery.domain.model.RouteMetadata
 import io.github.jonathanbasuki.palem_mustika_delivery.domain.model.Stop
 import io.github.jonathanbasuki.palem_mustika_delivery.domain.model.StopStatus
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.*
 import java.util.UUID
 
 object JsonParser {
+
     fun parseRouteJson(jsonString: String): Route? {
         return try {
             val root = Json.parseToJsonElement(jsonString).jsonObject
 
-            // METADATA
+            // Metadata
             val meta    = root["metadata"]!!.jsonObject
             val metrics = meta["metrics"]!!.jsonObject
             val depot   = meta["depot"]?.jsonObject
@@ -28,33 +24,37 @@ object JsonParser {
                 totalStops        = metrics["total_stops"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
                 totalDistance     = metrics["total_distance_km"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0,
                 estimatedDuration = metrics["total_time_min"]?.jsonPrimitive?.content?.toDoubleOrNull()?.toInt() ?: 0,
+                generatedAt       = meta["generated_at"]?.jsonPrimitive?.content ?: "",
                 depotAddress      = depot?.get("address")?.jsonPrimitive?.content ?: "",
                 depotLat          = depot?.get("lat")?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0,
                 depotLng          = depot?.get("lng")?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0,
                 onTimeRate        = metrics["on_time_rate_pct"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0
             )
 
-            // STOPS (from routes[0], skip depots)
-            val routesArr = root["routes"]?.jsonArray ?: run {
-                Log.e("JsonParser", "No routes array")
-                return null
-            }
-
-            // Support multiple routes — flatten all customer stops
-            // For single route (your case): routesArr[0]
+            // Stops
+            val routesArr = root["routes"]?.jsonArray ?: return null
             val firstRoute = routesArr[0].jsonObject
             val routeId    = firstRoute["route_id"]?.jsonPrimitive?.content ?: UUID.randomUUID().toString()
-            val allStops   = firstRoute["stops"]?.jsonArray ?: run {
-                Log.e("JsonParser", "No stops in route")
-                return null
-            }
+            val allStops   = firstRoute["stops"]?.jsonArray ?: return null
+
+            var prevDepartureMin = 0 // Tracks the cumulative time from depot
 
             val stops = allStops.mapNotNull { el ->
-                val s    = el.jsonObject
+                val s = el.jsonObject
                 val type = s["type"]?.jsonPrimitive?.content
-                if (type == "depot") return@mapNotNull null  // skip depot
+                if (type == "depot") {
+                    // Update baseline for the first customer stop
+                    prevDepartureMin = s["elapsed_departure_min"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                    return@mapNotNull null
+                }
 
                 val order = s["order"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                val arrivalMin = s["elapsed_arrival_min"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                val departureMin = s["elapsed_departure_min"]?.jsonPrimitive?.content?.toIntOrNull() ?: arrivalMin
+
+                // Calculate travel time from prev location
+                val travelTime = (arrivalMin - prevDepartureMin).coerceAtLeast(0)
+                prevDepartureMin = departureMin // update for next stop
 
                 Stop(
                     id              = UUID.randomUUID().toString(),
@@ -64,9 +64,10 @@ object JsonParser {
                     address         = s["address"]?.jsonPrimitive?.content ?: "",
                     lat             = s["lat"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0,
                     lng             = s["lng"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0,
-                    arrivalTime     = s["arrival_time"]?.jsonPrimitive?.content,
-                    departureTime   = s["departure_time"]?.jsonPrimitive?.content,
-                    arrivalMinutes  = s["arrival_minutes"]?.jsonPrimitive?.content?.toIntOrNull(),
+                    arrivalTime     = s["_ref_arrival_time"]?.jsonPrimitive?.content,
+                    departureTime   = s["_ref_departure_time"]?.jsonPrimitive?.content,
+                    arrivalMinutes  = arrivalMin,
+                    travelTimeFromPrevMin = travelTime,
                     serviceTimeMin  = s["service_time_min"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
                     customerInitial = s["customer_initial"]?.jsonPrimitive?.content ?: "",
                     cluster         = s["cluster"]?.jsonPrimitive?.content ?: "",
@@ -78,8 +79,6 @@ object JsonParser {
                 )
             }.sortedBy { it.sequence }
 
-            Log.d("JsonParser", "Parsed ${stops.size} stops from route $routeId")
-
             Route(
                 id       = routeId,
                 metadata = metadata,
@@ -87,7 +86,7 @@ object JsonParser {
             )
 
         } catch (e: Exception) {
-            Log.e("JsonParser", "Parse error: ${e.message}", e)
+            Log.e("JsonParser", "Parse error: ${e.message}")
             null
         }
     }

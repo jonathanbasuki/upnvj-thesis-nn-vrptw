@@ -17,6 +17,7 @@ data class RouteMetadata(
     val totalStops: Int,
     val totalDistance: Double,
     val estimatedDuration: Int,
+    val generatedAt: String = "",
     val vehicleId: String = "",
     val driverName: String = "",
     val depotAddress: String = "",

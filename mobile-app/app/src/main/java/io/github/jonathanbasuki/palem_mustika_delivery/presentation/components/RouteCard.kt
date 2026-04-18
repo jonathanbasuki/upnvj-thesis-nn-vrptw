@@ -82,7 +82,7 @@ fun ActiveRouteCard(
                 RouteStatItem(
                     icon = Icons.Default.Directions,
                     label = "Distance",
-                    value = "${"%.1f".format(route.metadata.totalDistance)}km"
+                    value = "${"%.1f".format(route.metadata.totalDistance)} km"
                 )
             }
 
@@ -131,4 +131,3 @@ fun RouteStatItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: 
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
     }
 }
-

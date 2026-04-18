@@ -63,7 +63,14 @@ fun RouteDetailScreen(
         viewModel.loadRouteById(routeId)
     }
 
-    // Zoom and pan to include all stops and road paths
+    // Auto-navigate to home when completed
+    LaunchedEffect(routeState.isCompleted) {
+        if (routeState.isCompleted) {
+            onNavigateBack()
+        }
+    }
+
+    // Zoom and pan logic
     LaunchedEffect(route, routeState.routeSegments) {
         if (route != null) {
             val boundsBuilder = LatLngBounds.builder()
@@ -79,7 +86,6 @@ fun RouteDetailScreen(
                 hasPoints = true
             }
             
-            // Prioritize road points for bounds if available
             routeState.routeSegments.forEach { segment ->
                 segment.points.forEach { boundsBuilder.include(it) }
                 hasPoints = true
@@ -135,6 +141,8 @@ fun RouteDetailScreen(
             return@Scaffold
         }
 
+        val isAllStopsCompleted = route.stops.all { it.status == StopStatus.COMPLETED }
+
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             // Map
             Box(modifier = Modifier.fillMaxWidth().height(320.dp)) {
@@ -143,12 +151,12 @@ fun RouteDetailScreen(
                     cameraPositionState = cameraPositionState,
                     uiSettings = MapUiSettings(zoomControlsEnabled = false)
                 ) {
-                    // ── Markers ──────────────────────────────────────────
+                    // Markers
                     route.stops.forEachIndexed { index, stop ->
                         val markerColor = when (stop.status) {
                             StopStatus.COMPLETED -> Green700
-                            StopStatus.CURRENT   -> Color(0xFFF57C00) // Orange
-                            StopStatus.ARRIVED   -> Color(0xFF1565C0)  // Blue
+                            StopStatus.CURRENT   -> Color(0xFFF57C00)
+                            StopStatus.ARRIVED   -> Color(0xFF1565C0)
                             else                 -> getSegmentColor(index)
                         }
 
@@ -172,19 +180,14 @@ fun RouteDetailScreen(
                         )
                     }
 
-                    // ── Polylines (Road Paths) ──────────────────────────
-                    
-                    val roadSegments = routeState.routeSegments.filter { it.isRoadPath }
-                    
-                    if (roadSegments.isNotEmpty()) {
-                        // We have real road paths!
-                        roadSegments.forEachIndexed { index, segment ->
-                            val isCurrent = routeState.isRouteStarted && index == routeState.currentStopIndex
-                            
+                    // Polylines
+                    if (routeState.isRouteStarted) {
+                        routeState.routeSegments.forEachIndexed { index, segment ->
+                            val isCurrent = index == routeState.currentStopIndex
                             Polyline(
                                 points    = segment.points,
-                                color     = if (isCurrent) Green700 else getSegmentColor(index).copy(alpha = if (routeState.isRouteStarted) 0.3f else 1.0f),
-                                width     = if (isCurrent) 14f else 10f,
+                                color     = if (isCurrent) Green700 else getSegmentColor(index).copy(alpha = 0.25f),
+                                width     = if (isCurrent) 14f else 8f,
                                 jointType = JointType.ROUND,
                                 startCap  = RoundCap(),
                                 endCap    = RoundCap(),
@@ -192,19 +195,19 @@ fun RouteDetailScreen(
                             )
                         }
                     } else {
-                        // Fallback straight lines if API is still loading or failed
                         routeState.routeSegments.forEachIndexed { index, segment ->
-                            val isCurrent = routeState.isRouteStarted && index == routeState.currentStopIndex
                             Polyline(
-                                points = segment.points,
-                                color = if (isCurrent) Green700 else getSegmentColor(index).copy(alpha = 0.3f),
-                                width = if (isCurrent) 12f else 8f
+                                points    = segment.points,
+                                color     = getSegmentColor(index),
+                                width     = 10f,
+                                jointType = JointType.ROUND,
+                                startCap  = RoundCap(),
+                                endCap    = RoundCap()
                             )
                         }
                     }
                 }
 
-                // Error Overlay (Top of Map)
                 routeState.error?.let { err ->
                     Surface(
                         modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
@@ -212,13 +215,7 @@ fun RouteDetailScreen(
                         shape    = RoundedCornerShape(8.dp),
                         tonalElevation = 4.dp
                     ) {
-                        Text(
-                            text     = "⚠ $err",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            style    = MaterialTheme.typography.labelSmall,
-                            color    = MaterialTheme.colorScheme.onErrorContainer,
-                            textAlign = TextAlign.Center
-                        )
+                        Text(text = "⚠ $err", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -228,96 +225,111 @@ fun RouteDetailScreen(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    val completed = route.stops.count { it.status == StopStatus.COMPLETED }
-                    StatChip(label = "Completed", value = "$completed/${route.stops.size}")
+                Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    val completedCount = route.stops.count { it.status == StopStatus.COMPLETED }
+                    StatChip(label = "Completed", value = "$completedCount/${route.stops.size}")
                     StatChip(label = "Distance", value = "${"%.1f".format(route.metadata.totalDistance)} km")
                     StatChip(label = "Est. Time", value = "${route.metadata.estimatedDuration} min")
-                }
-            }
-
-            // Navigate Button
-            if (routeState.isRouteStarted) {
-                val isAllStopsCompleted = route.stops.all { it.status == StopStatus.COMPLETED }
-                
-                if (isAllStopsCompleted && route.metadata.depotLat != 0.0) {
-                    // Navigate to Depot button
-                    Button(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW,
-                                Uri.parse("google.navigation:q=${route.metadata.depotLat},${route.metadata.depotLng}&mode=d"))
-                            context.startActivity(intent)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                    ) {
-                        Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Navigate to Depot", style = MaterialTheme.typography.titleSmall)
-                    }
-                } else if (currentStop != null) {
-                    // Navigate to current stop button
-                    Button(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW,
-                                Uri.parse("google.navigation:q=${currentStop.lat},${currentStop.lng}&mode=d"))
-                            context.startActivity(intent)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Green700)
-                    ) {
-                        Icon(Icons.Default.Navigation, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Navigate to ${currentStop.cleanedName}", style = MaterialTheme.typography.titleSmall)
-                    }
                 }
             }
 
             // Stop list
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item {
-                    Text("Stops", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                item { 
+                    Text(
+                        "Stops", 
+                        style = MaterialTheme.typography.titleMedium, 
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) 
                 }
-                itemsIndexed(route.stops, key = { _, stop -> stop.id }) { _, stop ->
-                    StopCard(
-                        stop = stop,
-                        isRouteStarted = routeState.isRouteStarted,
-                        onMarkArrival = { viewModel.markArrival(stop.id) },
-                        onMarkDeparture = { viewModel.markDeparture(stop.id) }
-                    )
+
+                // Navigate Button at the top of the list (Only for IN-PROGRESS stops)
+                if (routeState.isRouteStarted && !isAllStopsCompleted && currentStop != null) {
+                    item {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                            Button(
+                                onClick = {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=${currentStop.lat},${currentStop.lng}&mode=d"))
+                                    context.startActivity(intent)
+                                },
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Green700)
+                            ) {
+                                Icon(Icons.Default.Navigation, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Navigate to ${currentStop.cleanedName}")
+                            }
+                        }
+                    }
                 }
                 
-                if (route.stops.all { it.status == StopStatus.COMPLETED }) {
+                itemsIndexed(route.stops, key = { _, stop -> stop.id }) { _, stop ->
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        StopCard(
+                            stop = stop,
+                            isRouteStarted = routeState.isRouteStarted,
+                            onMarkArrival = { viewModel.markArrival(stop.id) },
+                            onMarkDeparture = { viewModel.markDeparture(stop.id) }
+                        )
+                    }
+                }
+
+                // Manual completion section at the end of the list
+                if (routeState.isRouteStarted && isAllStopsCompleted) {
                     item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Flag, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    "Route finished! Ready to return to depot.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
+                            HorizontalDivider(modifier = Modifier.padding(bottom = 16.dp))
+                            
+                            // Navigate to Depot button
+                            if (route.metadata.depotLat != 0.0) {
+                                Button(
+                                    onClick = {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=${route.metadata.depotLat},${route.metadata.depotLng}&mode=d"))
+                                        context.startActivity(intent)
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                                ) {
+                                    Icon(Icons.Default.Home, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Navigate back to Depot")
+                                }
+                                
+                                Spacer(modifier = Modifier.height(12.dp))
                             }
+
+                            // Final Complete Delivery Button
+                            Button(
+                                onClick = { viewModel.completeRoute() },
+                                modifier = Modifier.fillMaxWidth().height(56.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Green700)
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(24.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Complete Delivery", style = MaterialTheme.typography.titleMedium)
+                            }
+                            
+                            Spacer(modifier = Modifier.height(8.dp))
+                            
+                            Text(
+                                "All stops finished. Tap to save this route to your history.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 }
@@ -327,11 +339,7 @@ fun RouteDetailScreen(
 }
 
 private fun getSegmentColor(index: Int): Color {
-    val colors = listOf(
-        Color(0xFFE91E63), Color(0xFF9C27B0), Color(0xFF673AB7), Color(0xFF3F51B5), 
-        Color(0xFF2196F3), Color(0xFF03A9F4), Color(0xFF00BCD4), Color(0xFF009688), 
-        Color(0xFFFFC107), Color(0xFFFF9800), Color(0xFFFF5722), Color(0xFF795548)
-    )
+    val colors = listOf(Color(0xFFE91E63), Color(0xFF9C27B0), Color(0xFF673AB7), Color(0xFF3F51B5), Color(0xFF2196F3), Color(0xFF03A9F4), Color(0xFF00BCD4), Color(0xFF009688), Color(0xFFFFC107), Color(0xFFFF9800), Color(0xFFFF5722), Color(0xFF795548))
     return colors[index % colors.size]
 }
 
@@ -374,21 +382,11 @@ fun StopCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (stop.status == StopStatus.CURRENT)
-                MaterialTheme.colorScheme.secondaryContainer
-            else
-                MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = if (stop.status == StopStatus.CURRENT) 4.dp else 1.dp
-        )
+        colors = CardDefaults.cardColors(containerColor = if (stop.status == StopStatus.CURRENT) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (stop.status == StopStatus.CURRENT) 4.dp else 1.dp)
     ) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-            Box(
-                modifier = Modifier.size(36.dp).clip(CircleShape).background(statusColor),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(statusColor), contentAlignment = Alignment.Center) {
                 if (stop.status == StopStatus.COMPLETED) {
                     Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                 } else {
@@ -397,7 +395,29 @@ fun StopCard(
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(stop.cleanedName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(stop.cleanedName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    
+                    // Display estimation from previous location
+                    stop.travelTimeFromPrevMin?.let { mins ->
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.1f)
+                        ) {
+                            Text(
+                                " +$mins m ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
                 if (stop.address.isNotEmpty()) {
                     Text(stop.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                 }

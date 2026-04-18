@@ -21,20 +21,13 @@ class MarkDepartureUseCase @Inject constructor(
                 else -> stop
             }
         }
-        
-        val isLastStop = stopIndex == route.stops.size - 1
+
         val updatedRoute = route.copy(
             stops = updatedStops,
-            status = if (isLastStop) RouteStatus.COMPLETED else RouteStatus.IN_PROGRESS,
-            completedAt = if (isLastStop) now else route.completedAt
+            status = RouteStatus.IN_PROGRESS
         )
-        
-        if (isLastStop) {
-            repository.completeRoute(updatedRoute)
-        } else {
-            repository.updateRoute(updatedRoute)
-        }
 
+        repository.updateRoute(updatedRoute)
         return updatedRoute
     }
 }

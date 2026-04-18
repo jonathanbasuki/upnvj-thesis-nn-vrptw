@@ -11,15 +11,16 @@ data class Stop(
     val address: String = "",
     val lat: Double,
     val lng: Double,
-    val arrivalTime: String? = null,       // "08:06"
-    val departureTime: String? = null,     // "08:18"
-    val arrivalMinutes: Int? = null,       // 486 (minutes since midnight)
+    val arrivalTime: String? = null,
+    val departureTime: String? = null,
+    val arrivalMinutes: Int? = null,
+    val travelTimeFromPrevMin: Int? = null,
     val serviceTimeMin: Int = 0,           // 12
     val actualArrivalTime: Long? = null,   // epoch millis (set by driver)
     val actualDepartureTime: Long? = null,
     val customerInitial: String = "",      // "B11"
     val cluster: String = "",             // "B"
-    val placeName: String = "",           // "Apotek K-24 Pesanggrahan Jakarta Barat"
+    val placeName: String = "",
     val openingHours: List<String> = emptyList(),
     val status: StopStatus = StopStatus.PENDING,
     val notes: String = ""
