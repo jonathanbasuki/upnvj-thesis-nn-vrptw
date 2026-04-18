@@ -18,7 +18,7 @@ from utils.logger import get_logger
 
 log = get_logger("VRP")
 
-# HELPER: Parse opening hours → (open_minutes, close_minutes)
+# HELPER: Parse opening hours
 def parse_time_window(
     opening_hours: Optional[list],
     default_open: str = CFG.DEFAULT_OPEN,
@@ -312,6 +312,7 @@ class VRPSolver:
     def _extract_solution(self, manager, routing, solution, time_dim) -> Dict:
         routes = []
         arrival_times = []
+        elapsed_times = []            # minutes elapsed since depot departure (relative)
         route_service_times = []      # service time per stop per route
         total_dist = 0.0
         total_time = 0.0
@@ -356,8 +357,12 @@ class VRPSolver:
                 clean_services.append(services[-1])
 
                 if len(clean_route) > 2:
+                    depot_departure = clean_times[0]
+                    clean_elapsed = [t - depot_departure for t in clean_times]
+
                     routes.append(clean_route)
                     arrival_times.append(clean_times)
+                    elapsed_times.append(clean_elapsed)
                     route_service_times.append(clean_services)
 
                     end_idx = routing.End(v)
@@ -368,6 +373,7 @@ class VRPSolver:
         return {
             "routes": routes,
             "arrival_times": arrival_times,
+            "elapsed_times": elapsed_times,
             "service_times": route_service_times,
             "total_distance_km": total_dist,
             "total_time_min": total_time,
@@ -453,16 +459,17 @@ def solve_all_routes(
             all_solutions.append(result)
 
             # Map solution back to customers, including service and departure times
-            for route_idx, (route, times, services) in enumerate(
+            for route_idx, (route, times, elapsed, services) in enumerate(
                 zip(
                     result["routes"],
                     result["arrival_times"],
+                    result["elapsed_times"],
                     result["service_times"],
                 )
             ):
                 customer_stop_num = 0
 
-                for node, arr_time, svc_time in zip(route, times, services):
+                for node, arr_time, elp_time, svc_time in zip(route, times, elapsed, services):
                     if node == 0:
                         continue    # skip depot node
 
@@ -472,15 +479,18 @@ def solve_all_routes(
 
                     # departure = arrival + service time
                     departure_min = int(arr_time) + int(svc_time)
+                    elapsed_departure = int(elp_time) + int(svc_time)
 
                     route_assignments[orig_idx] = {
                         "global_route": f"{cluster_id}_{route_idx+1}",
                         "stop_order": customer_stop_num,
                         "arrival_min": int(arr_time),
                         "arrival_time": _format_time(arr_time),
+                        "elapsed_arrival_min": int(elp_time),
                         "service_time_min": int(svc_time),
                         "departure_min": departure_min,
                         "departure_time": _format_time(departure_min),
+                        "elapsed_departure_min": elapsed_departure,
                     }
 
             # Log route timeline summary
@@ -490,10 +500,11 @@ def solve_all_routes(
                 f"{result['total_time_min']:.0f} min"
             )
 
-            for route_idx, (route, times, services) in enumerate(
+            for route_idx, (route, times, elapsed, services) in enumerate(
                 zip(
                     result["routes"],
                     result["arrival_times"],
+                    result["elapsed_times"],
                     result["service_times"],
                 )
             ):
@@ -501,21 +512,22 @@ def solve_all_routes(
                 log.info(f"        [+] Route {route_name}:")
                 customer_num = 0
 
-                for node, arr, svc in zip(route, times, services):
+                for node, arr, elp, svc in zip(route, times, elapsed, services):
                     if node == 0:
-                        log.info(f"            #0 DEPOT          @ {_format_time(arr)}")
+                        log.info(f"            #0 DEPOT          @ {_format_time(arr)} (T+0 min)")
                     else:
                         customer_num += 1
                         dep = int(arr) + int(svc)
+                        elp_dep = int(elp) + int(svc)
                         cust_idx = node - 1
                         cust_name = cluster_df.iloc[cust_idx].get(
                             "customer_cleaned", "?"
                         )[:30]
                         log.info(
                             f"            #{customer_num} {cust_name:<30s} "
-                            f"| Arrive: {_format_time(arr)} "
+                            f"| Arrive: {_format_time(arr)} (T+{int(elp)} min) "
                             f"| Service: {int(svc):2d} min "
-                            f"| Depart: {_format_time(dep)}"
+                            f"| Depart: {_format_time(dep)} (T+{elp_dep} min)"
                         )
         else:
             log.warning(f"[X] Cluster {cluster_id}: no solution")
@@ -524,8 +536,10 @@ def solve_all_routes(
     for col in [
         "global_route", "stop_order",
         "arrival_min", "arrival_time",
+        "elapsed_arrival_min",
         "service_time_min",
         "departure_min", "departure_time",
+        "elapsed_departure_min",
     ]:
         df[col] = None
 

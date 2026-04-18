@@ -75,28 +75,47 @@ def generate_output_json(
                 "lng": CFG.DEPOT_LNG,
                 "address": CFG.DEPOT_ADDRESS,
             },
+            "time_note": (
+                "elapsed_arrival_min dan elapsed_departure_min adalah estimasi menit "
+                "dari keberangkatan depot (T+0). Tambahkan ke jam mulai aktual di Android "
+                "untuk mendapat jam estimasi nyata. Contoh: mulai 08:30, T+45 → tiba ~09:15."
+            ),
             "metrics": metrics,
         },
         "routes": [],
     }
 
     for sol in solutions:
-        # Use service_times from solution if available
         sol_services = sol.get("service_times", None)
+        sol_elapsed  = sol.get("elapsed_times", None)
 
         for route_idx, (raw_nodes, raw_times) in enumerate(
             zip(sol["routes"], sol["arrival_times"])
         ):
-            # Get service times for this route, fall back to config default
             if sol_services and route_idx < len(sol_services):
                 raw_services = sol_services[route_idx]
             else:
                 default_st = (CFG.SERVICE_TIME_MIN + CFG.SERVICE_TIME_MAX) // 2
                 raw_services = [0 if n == 0 else default_st for n in raw_nodes]
 
+            if sol_elapsed and route_idx < len(sol_elapsed):
+                raw_elapsed = sol_elapsed[route_idx]
+            else:
+                depot_abs = raw_times[0] if raw_times else 0
+                raw_elapsed = [t - depot_abs for t in raw_times]
+
             route_nodes, arrival_times, svc_times = _clean_route_nodes(
                 raw_nodes, raw_times, raw_services
             )
+
+            if len(raw_nodes) > 2:
+                clean_elapsed = [raw_elapsed[0]]
+                for i in range(1, len(raw_nodes) - 1):
+                    if raw_nodes[i] != 0:
+                        clean_elapsed.append(raw_elapsed[i])
+                clean_elapsed.append(raw_elapsed[-1])
+            else:
+                clean_elapsed = raw_elapsed
 
             route_data = {
                 "route_id": f"{sol['cluster_id']}_{route_idx + 1}",
@@ -105,24 +124,25 @@ def generate_output_json(
 
             customer_stop_num = 0
 
-            for node, arr, svc in zip(route_nodes, arrival_times, svc_times):
+            for stop_i, (node, arr, svc) in enumerate(zip(route_nodes, arrival_times, svc_times)):
+                elp = clean_elapsed[stop_i] if stop_i < len(clean_elapsed) else 0
+
                 if node == 0:
-                    # Depot stop
                     route_data["stops"].append({
                         "type": "depot",
                         "order": 0,
                         "lat": float(CFG.DEPOT_LAT),
                         "lng": float(CFG.DEPOT_LNG),
-                        "arrival_time": _format_time(arr),
+                        "elapsed_arrival_min": 0,
                         "service_time_min": 0,
-                        "departure_time": _format_time(arr),
+                        "elapsed_departure_min": 0,
                     })
                 else:
                     customer_stop_num += 1
                     cust_idx = node - 1
                     cust = sol["customer_data"][cust_idx]
 
-                    departure = int(arr) + int(svc)
+                    elapsed_departure = int(elp) + int(svc)
 
                     route_data["stops"].append({
                         "type": "customer",
@@ -132,11 +152,14 @@ def generate_output_json(
                         "address": cust.get("address_cleaned", ""),
                         "lat": float(cust.get("lat", 0)),
                         "lng": float(cust.get("lng", 0)),
-                        "arrival_time": _format_time(arr),
-                        "arrival_minutes": int(arr),
+                        # Estimated times relative to depot departure
+                        "elapsed_arrival_min": int(elp),
                         "service_time_min": int(svc),
-                        "departure_time": _format_time(departure),
-                        "departure_minutes": departure,
+                        "elapsed_departure_min": elapsed_departure,
+                        # Debug log
+                        "_ref_arrival_time": _format_time(arr),
+                        "_ref_departure_time": _format_time(int(arr) + int(svc)),
+                        # Metadata customer
                         "opening_hours": cust.get("opening_hours"),
                         "place_name": cust.get("place_name"),
                         "customer_initial": cust.get("customer_initial", ""),
@@ -150,7 +173,7 @@ def generate_output_json(
         json.dump(output, f, ensure_ascii=False, indent=2, cls=NumpyEncoder)
 
     log.info(f"[+] JSON written to {CFG.OUTPUT_JSON} ({len(output['routes'])} routes)")
-    
+
     return CFG.OUTPUT_JSON
 
 def generate_map(
